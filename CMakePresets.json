@@ -1,0 +1,60 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 28, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "description": "Shared settings: Ninja, one build dir per preset",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}"
+    },
+    {
+      "name": "gcc",
+      "hidden": true,
+      "inherits": "base",
+      "cacheVariables": { "CMAKE_CXX_COMPILER": "g++" }
+    },
+    {
+      "name": "clang",
+      "hidden": true,
+      "inherits": "base",
+      "cacheVariables": { "CMAKE_CXX_COMPILER": "clang++" }
+    },
+    {
+      "name": "gcc-debug",
+      "inherits": "gcc",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "gcc-release",
+      "inherits": "gcc",
+      "description": "Benchmark build",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "gcc-relwithdebinfo",
+      "inherits": "gcc",
+      "description": "For perf record / perf annotate",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo" }
+    },
+    {
+      "name": "gcc-asan",
+      "inherits": "gcc",
+      "description": "AddressSanitizer + UndefinedBehaviorSanitizer",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "ETF_SANITIZER": "asan" }
+    },
+    {
+      "name": "gcc-tsan",
+      "inherits": "gcc",
+      "description": "ThreadSanitizer (cannot be combined with ASan)",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "ETF_SANITIZER": "tsan" }
+    },
+    {
+      "name": "clang-release",
+      "inherits": "clang",
+      "description": "Second compiler: catches GCC-only assumptions, different warnings/codegen",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    }
+  ]
+}

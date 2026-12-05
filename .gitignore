@@ -1,1 +1,5 @@
-CLAUDE.md
+build/
+.cache/
+compile_commands.json
+perf.data*
+data/
