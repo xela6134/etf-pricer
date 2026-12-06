@@ -122,6 +122,67 @@ private:
 - [ ] Drift check: run 5 s, compare elapsed time from `TscClock::ticks_to_ns` vs `mono_ns()`; print the difference in ppm
 - [ ] Make sure the compiler can't delete the measured loop (e.g. accumulate the results into a value you print, or use a `volatile` sink)
 
+### Getting started (skeleton: fill in the TODOs)
+Build it in this order, and compile and run after each part:
+
+- [ ] **4a. Calibrate and print.** Smallest useful program. Check the GHz against `journalctl -k | grep -i tsc` (2918.4 MHz).
+- [ ] **4b. Pin to CPU 4.** Confirm with `rdtsc_end(&cpu)` that you're really on CPU 4.
+- [ ] **4c. Overhead of one clock** (`rdtsc`), then generalise to all four.
+- [ ] **4d. Drift check.**
+
+```cpp
+#include "etf/timing.hpp"
+#include <sched.h>     // sched_setaffinity, cpu_set_t, CPU_ZERO, CPU_SET
+#include <cstdio>
+#include <thread>
+
+using namespace etf::timing;
+
+namespace {
+
+void pin_to(int cpu) {
+    // TODO: cpu_set_t set; CPU_ZERO(&set); CPU_SET(cpu, &set);
+    //       sched_setaffinity(0 /* = this thread */, sizeof(set), &set); check the return value (!= 0 → perror + exit)
+}
+
+volatile std::uint64_t g_sink;   // writes to a volatile can't be optimised away
+
+// Cost of one call of f(), in ns. f is any callable returning uint64_t (a lambda).
+template <class F>
+double ns_per_call(const TscClock& clk, F f) {
+    constexpr int kIters = 10'000'000;
+    std::uint64_t acc = 0;
+    // TODO: warm-up loop (~100k calls, add results to acc)
+    // TODO: t0 = rdtsc_start(); loop kIters times: acc += f(); t1 = rdtsc_end();
+    // TODO: g_sink = acc;   ← why? see "Hints"
+    // TODO: return ticks_to_ns(t1 - t0) / kIters   (careful: int64 / int → integer division!)
+}
+
+} // namespace
+
+int main() {
+    // TODO 4b: pin_to(4)
+    // TODO 4a: auto clk = TscClock::calibrate(); print clk.ghz()
+    // TODO 4c: print a row per clock:
+    //   ns_per_call(clk, [] { return rdtsc(); })
+    //   ... rdtsc_start(), rdtsc_end(), mono_ns()
+    // TODO 4d: (ns0, tsc0) → sleep 5 s → (ns1, tsc1);
+    //          ppm = (ticks_to_ns(tsc1 - tsc0) - (ns1 - ns0)) / (ns1 - ns0) * 1e6
+}
+```
+
+### Hints / concepts
+- **Why a template + lambda for `ns_per_call`?** Each lambda has its own type, so the template is instantiated once per
+  clock, and `f()` inlines straight into the loop. A function pointer would add an indirect call (~1–2 ns) to every
+  measurement and distort a 8 ns result. This is your first taste of "templates for zero-cost abstraction" (later: CRTP).
+- **Why the sink?** If `acc` is never used, `-O2` may delete the computation. `rdtsc` itself survives (it's volatile asm), but
+  get into the habit: *every benchmark result must be observable*. You can check by looking at the asm:
+  `objdump -d --no-show-raw-insn build/gcc-release/timing_bench | less` and search for `rdtsc`.
+- **Why time the whole loop, not each call?** One measurement of ~8 ns with ~8–14 ns of measurement overhead is
+  mostly noise. 10M calls between two timestamps averages that overhead away.
+- **`-Wconversion` will complain** about `int64 → double` and `uint64 → double`. Use explicit `static_cast<double>`.
+- **Drift check:** for the 5 s run use plain `mono_ns()` and `rdtsc_start()` at both ends. Expect |ppm| < 1.
+
 ### How to check
 - Compare your GHz with what the kernel measured: `sudo dmesg | grep -i tsc` (or `journalctl -k | grep -i tsc`). They should match closely.
 - Run it a few times, with and without `bench_setup.sh on` (Step 5), and note how much the numbers vary.

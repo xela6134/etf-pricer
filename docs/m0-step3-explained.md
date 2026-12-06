@@ -154,19 +154,68 @@ in the hot path. Don't bother yet.
 
 ---
 
-## 3. `timing.cpp`: calibration
+## 3. `timing.cpp` step by step
 
-```
-a = (tsc, ns)  ->  sleep 200 ms  ->  b = (tsc, ns)
-ns_per_tick = (b.ns - a.ns) / (b.tsc - a.tsc)
-```
-The subtle part is **`sample()`**. A `(tsc, ns)` pair is only useful if both values describe the same instant.
-If an interrupt lands between the two reads, they don't. So:
-1. Bracket `mono_ns()` with `rdtsc_start()` / `rdtsc_end()`.
-2. Repeat 16 times and keep the **narrowest** bracket (the one with no interrupt in it).
-3. Use the midpoint of the bracket as the TSC value.
+### Objective
+`timing.hpp` *declares* two things it can't (or shouldn't) define inline:
+1. `mono_ns()`: the trusted "ruler" clock in ns.
+2. `TscClock::calibrate()`: measures how many ns one TSC tick is worth.
 
-The error is about 20 ns of bracket width over a 200 ms window, which is about 0.1 ppm. Step 4's drift check will confirm it (expect about 0 ppm). The kernel's value to compare against: `journalctl -k | grep -i tsc` → 2918.4 MHz.
+Both run rarely (at startup, or as a fallback), so they live in a `.cpp`. Nothing here is on the hot path.
+
+### Flow
+```
+calibrate(200ms)
+ ├─ a = sample()            ← one (tsc, ns) pair "right now"
+ │     └─ 16× { t0 = rdtsc_start(); ns = mono_ns(); t1 = rdtsc_end(); }  keep tightest
+ ├─ sleep 200 ms
+ ├─ b = sample()            ← another pair
+ └─ return TscClock{ (b.ns - a.ns) / (b.tsc - a.tsc) }     ← ns per tick
+```
+
+### Piece by piece
+
+**`mono_ns()`**
+```cpp
+timespec ts{};
+clock_gettime(CLOCK_MONOTONIC, &ts);           // kernel fills {tv_sec, tv_nsec}
+return tv_sec * 1'000'000'000 + tv_nsec;       // flatten to one u64 of ns
+```
+- `CLOCK_MONOTONIC` never jumps backwards. `CLOCK_REALTIME` can, when NTP or the user changes the wall clock. A clock you
+  divide by must never jump, so we use MONOTONIC.
+- It's a **vDSO** call. The kernel maps a small page of code and data into every process, so this reads the TSC plus the kernel's
+  own scaling factors without entering the kernel. That's why it only costs about 15 ns.
+- The `static_cast`s are there because `-Wconversion` (and `-Werror`) rejects implicit `long → uint64_t` conversions.
+
+**The anonymous `namespace { ... }`**
+`Pair` and `sample()` are helpers that only this file uses. An anonymous namespace gives them *internal linkage*: invisible
+to other `.cpp` files, so there are no name clashes at link time. It's the C++ replacement for `static` free functions.
+
+**`sample()`: the subtle part**
+We need a TSC value and an ns value that describe **the same instant**. We can't read both at once, so:
+```
+   t0 ─────── mono_ns() ─────── t1          (all three in TSC ticks except ns)
+   |<─────── width = t1 - t0 ──────>|
+                 ↑ the ns reading happened somewhere in here
+```
+- Taking the **midpoint** `t0 + width/2` as "the TSC at the moment ns was read" is off by at most width/2.
+- Normally width is about 50 ticks (~17 ns). If an **interrupt** or context switch lands inside, width jumps to
+  thousands of ticks and the pairing becomes bad.
+- So we try 16 times and keep the **narrowest** bracket. At least one of 16 attempts will almost certainly be
+  uninterrupted.
+- `best_width = ~0ull` starts at the largest possible u64, so the first attempt always wins.
+- Why `(t1 - t0) / 2` and not `(t0 + t1) / 2`: adding two huge u64 values could overflow. It won't for
+  centuries here, but it's the safe habit (same as binary search's `lo + (hi-lo)/2`).
+
+**`calibrate()`**
+- `sleep_for(window)`: the longer the window, the smaller the *relative* error. About ±20 ns of pairing error over
+  200,000,000 ns is 0.1 ppm. 200 ms is a good trade-off for a startup delay.
+- `static_cast<double>` on both differences, then divide → `ns_per_tick` (≈ 0.3427).
+- `return TscClock{...}` works even though the constructor is private: `calibrate` is a member, so it has access.
+
+### Why not just read `/proc/cpuinfo` or the kernel's "2918.400 MHz"?
+You could. The kernel calibrated the same way at boot. But there's no portable, unprivileged API for it, and
+measuring it yourself in 200 ms is simple and self-checking. Production systems often do exactly this at startup.
 
 ---
 
