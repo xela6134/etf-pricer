@@ -90,14 +90,45 @@ print_distance(10.0);           // NOT OK
 ### Defining in header vs `.cpp` file
 
 - In header
-    1. Public API
+    1. Function declarations (signatures)
     2. Type definitions
         - `Class`, `struct`, `enum`, etc.
-    3. Templates
-        - Templates cannot be compiled, should be dynamically made
+        - `Class` definition needs to be in header because C++ needs the class's exact byte layout at compile time to reserve in stack.
+    3. Regular templates `<typename T>`
+        - Templates cannot be compiled, should be dynamically made (generates zero machine code)
     4. Small hot-path functions we want inlined (e.g. `rdtsc()`)
     5. `constexpr` functions/variables
 - In `.cpp`
     - Everything else
         - Cold code, big functions, etc
+    - Non-regular templates
+        - **Explicit Specialization**: Specialization for certain types, apart from the generic version
+        ```cpp
+        // 1. Primary template (stays in header)
+        template <typename T>
+        T max_val(T a, T b) {
+            return (a > b) ? a : b;
+        }
+
+        // 2. Full specialization declaration (in header)
+        template <>
+        const char* max_val<const char*>(const char* a, const char* b);
+        ```
+        - **Explicit Instantiation**: Use the exact same generic template for this type, just compile it right now instead of waiting
+        ```cpp
+        // heavy_algo.cpp
+        #include "heavy_algo.h"
+        #include <algorithm>
+
+        // Primary template definition hidden in .cpp
+        template <typename T>
+        void sort_buffer(T* data, int count) {
+            std::sort(data, data + count);
+        }
+
+        // Explicit instantiations: force code generation into heavy_algo.o
+        template void sort_buffer<int>(int*, int);
+        template void sort_buffer<double>(double*, int);
+        ```
     - Private helpers (e.g. with separate unnamed namespace, unallowed in header file)
+

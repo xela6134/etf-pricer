@@ -125,7 +125,7 @@ private:
 ### Getting started (skeleton: fill in the TODOs)
 Build it in this order, and compile and run after each part:
 
-- [ ] **4a. Calibrate and print.** Smallest useful program. Check the GHz against `journalctl -k | grep -i tsc` (2918.4 MHz).
+- [x] **4a. Calibrate and print.** Smallest useful program. Check the GHz against `journalctl -k | grep -i tsc` (2918.4 MHz).
 - [ ] **4b. Pin to CPU 4.** Confirm with `rdtsc_end(&cpu)` that you're really on CPU 4.
 - [ ] **4c. Overhead of one clock** (`rdtsc`), then generalise to all four.
 - [ ] **4d. Drift check.**
@@ -182,6 +182,25 @@ int main() {
   mostly noise. 10M calls between two timestamps averages that overhead away.
 - **`-Wconversion` will complain** about `int64 → double` and `uint64 → double`. Use explicit `static_cast<double>`.
 - **Drift check:** for the 5 s run use plain `mono_ns()` and `rdtsc_start()` at both ends. Expect |ppm| < 1.
+
+### Gotchas (specific to your `timing.hpp`)
+- **Precision in `ns_per_call`:** `ticks_to_ns()` returns `int64_t`, which is fine for 10M calls (tens of ms → the
+  truncation is < 1 ns out of ~10⁸). But simpler and exact: `static_cast<double>(t1 - t0) * clk.ns_per_tick() / kIters`.
+  You added `ns_per_tick()` — use it.
+- **`rdtsc_end` in a lambda:** `[] { return rdtsc_end(); }` works because of the default argument. Passing the
+  function name directly (`ns_per_call(clk, rdtsc_end)`) does **not** — default args aren't part of the function type.
+  Another reason to always wrap in a lambda.
+- **Unsigned subtraction in the drift check:** `ns1 - ns0` is fine (always positive), but
+  `ticks_to_ns(...) - (ns1 - ns0)` mixes `int64_t` and `uint64_t` → the signed side converts to unsigned, and a
+  negative drift wraps to ~1.8e19. `-Wconversion`/`-Wsign-conversion` may not catch it. Convert both to `double`
+  (or `int64_t`) **before** subtracting.
+- **Read pairs back-to-back:** `tsc0 = rdtsc_start(); ns0 = mono_ns();` with nothing in between — same reason as in calibration.
+- **Sleep:** `std::this_thread::sleep_for(std::chrono::seconds{5});` (`<thread>` is already in the skeleton).
+- **Printing:** `std::printf("%-14s %6.2f ns\n", "rdtsc", x);` gives an aligned table without `<iostream>`.
+- **Check the pin worked:** `std::uint32_t cpu; rdtsc_end(&cpu);` → expect `4`. Also `taskset -cp <pid>` from another shell.
+- **What to expect** (rough, this CPU): `rdtsc` ~5–8 ns, `lfence+rdtsc` ~10–15 ns, `rdtscp+lfence` ~10–15 ns,
+  `clock_gettime` ~15–25 ns. If `rdtsc` shows < 1 ns, the loop was optimised/overlapped badly — look at the asm.
+  Think about *why* plain `rdtsc` in a tight loop measures throughput, not latency (they overlap since it isn't ordered).
 
 ### How to check
 - Compare your GHz with what the kernel measured: `sudo dmesg | grep -i tsc` (or `journalctl -k | grep -i tsc`). They should match closely.
