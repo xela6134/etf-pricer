@@ -135,3 +135,10 @@ print_distance(10.0);           // NOT OK
 ## Step 4
 
 - `[[maybe_unused]]`: Ignores flags like `-Wall -Wextra -Werror` from compiler error-ing because of unused variables
+- `perror` steps
+    1. Reads the current value of errno
+    2. Translates that numeric error code into an operating-system error message
+    3. Prints it to stderr followed by a newline.
+    - Use `fprintf stderr` when we need more context about the code
+- `volatile`: Every read and write of this variable must actually happen
+    - `-O2` or `-O3` compiler may rewrite program however it likes as long as observable behaviour is the same

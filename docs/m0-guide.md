@@ -127,10 +127,10 @@ private:
 ### Getting started (skeleton: fill in the TODOs)
 Build it in this order, and compile and run after each part:
 
-- [ ] **4a. Calibrate and print.** Smallest useful program. Check the GHz against `journalctl -k | grep -i tsc` (2918.4 MHz).
-- [ ] **4b. Pin to CPU 4.** Confirm with `rdtsc_end(&cpu)` that you're really on CPU 4.
-- [ ] **4c. Overhead of one clock** (`rdtsc`), then generalise to all four.
-- [ ] **4d. Drift check.**
+- [x] **4a. Calibrate and print.** Smallest useful program. Check the GHz against `journalctl -k | grep -i tsc` (2918.4 MHz).
+- [x] **4b. Pin to CPU 4.** Confirm with `rdtsc_end(&cpu)` that you're really on CPU 4.
+- [x] **4c. Overhead of one clock** (`rdtsc`), then generalise to all four.
+- [x] **4d. Drift check.** (Claude wrote it)
 
 ```cpp
 #include "etf/timing.hpp"

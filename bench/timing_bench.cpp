@@ -3,9 +3,13 @@
 #include <sched.h>     // sched_setaffinity, cpu_set_t, CPU_ZERO, CPU_SET
 #include <cstdio>      // std::printf, std::perror
 #include <cstdlib>     // std::exit
-#include <thread>
+#include <chrono>      // std::chrono::seconds
+#include <thread>      // std::this_thread::sleep_for
 
 using namespace etf::timing;
+
+constexpr int kCpu = 4;
+constexpr int kIters = 10'000'000;
 
 namespace {
 
@@ -14,52 +18,87 @@ void pin_to(int cpu) {
     // TODO 4b: cpu_set_t set; CPU_ZERO(&set); CPU_SET(cpu, &set);
     //          sched_setaffinity(0 /* = this thread */, sizeof(set), &set); check the return value (!= 0 -> perror + exit)
     cpu_set_t set;
-    CPU_ZERO(&set);
-    CPU_SET(cpu, &set);
+    CPU_ZERO(&set);     // clear every bit
+    CPU_SET(cpu, &set); // allow CPU 2
     if (sched_setaffinity(0, sizeof(set), &set) != 0) {
         std::perror("sched_setaffinity");
         std::exit(EXIT_FAILURE);
     }
 }
 
-[[maybe_unused]] volatile std::uint64_t g_sink;   // writes to a volatile can't be optimised away (drop [[maybe_unused]] once 4c uses it)
+volatile std::uint64_t g_sink;   // writes to a volatile can't be optimised away
 
 // Cost of one call of f(), in ns. f is any callable returning uint64_t (a lambda).
 template <class F>
 double ns_per_call(const TscClock& clk, F f) {
-    // TODO 4c: constexpr int kIters = 10'000'000;  std::uint64_t acc = 0;
-    // TODO 4c: warm-up loop (~100k calls, add results to acc)
-    // TODO 4c: t0 = rdtsc_start(); loop kIters times: acc += f(); t1 = rdtsc_end();
-    // TODO 4c: g_sink = acc;
-    // TODO 4c: return the ns per call (as double)
-    (void)clk; (void)f;   // remove once implemented (stops -Werror=unused-parameter)
-    return 0.0;
+    std::uint64_t acc = 0;
+
+    // Need a warm up loop to avoid measuring cold cache misses, etc
+    for (int i = 0; i < 100'000; ++i) {
+        acc += f();
+    }
+
+    const std::uint64_t t0 = rdtsc_start();
+    for (int i = 0; i < kIters; ++i) {
+        acc += f();
+    }
+    const std::uint64_t t1 = rdtsc_end();
+    g_sink = acc;
+
+    // returns nanoseconds per call
+    // (ticks) * (nanoseconds/tick) / (iterations)
+    return static_cast<double>(t1 - t0) * clk.ns_per_tick() / kIters;
 }
 
 } // namespace
 
 int main() {
-    // TODO 4b: pin_to(4) first, then confirm with rdtsc_end(&cpu) that you're on CPU 4
-    pin_to(4);
-    std::uint32_t cpu;
+    // pin to core 4 (kCpu)
+    pin_to(kCpu);
+    std::uint32_t cpu = 0; // good to write =0 just in case rdtsc_end breaks
     rdtsc_end(&cpu);
 
-    if (cpu != 4) {
-        std::fprintf(stderr, "Failed to pin to CPU 4, is running on CPU %d\n", cpu);
+    if (cpu != kCpu) {
+        std::fprintf(stderr, "Failed to pin to CPU %d, is running on CPU %u\n", kCpu, cpu);
         std::exit(EXIT_FAILURE);
     }
 
-    std::printf("Pinned to CPU %d\n", cpu);
+    std::printf("Pinned to CPU %u\n", cpu);
 
-    // TODO 4a: calibrate a TscClock and print clk.ghz()   (expect ~2.9184, see docs/m0-step4.md)
     const auto clk = TscClock::calibrate();
-    std::printf("TSC: %.4f GHz (%.6f ns/tick)\n", clk.ghz(), clk.ns_per_tick());
+    std::printf("TSC: %.4f GHz (%.4f ns/tick)\n", clk.ghz(), clk.ns_per_tick());
 
-    // TODO 4c: print a row per clock:
-    //   ns_per_call(clk, [] { return rdtsc(); })
-    //   ... rdtsc_start(), rdtsc_end(), mono_ns()
+    std::printf("ns per call:\n");
+    std::printf("rdtsc: %.4f ns\n", ns_per_call(clk, [] { return rdtsc(); }));
+    std::printf("rdtsc_start: %.4f ns\n", ns_per_call(clk, [] { return rdtsc_start(); }));
+    std::printf("rdtsc_end: %.4f ns\n", ns_per_call(clk, [] { return rdtsc_end(); }));
+    std::printf("mono_ns: %.4f ns\n", ns_per_call(clk, [] { return mono_ns(); }));
+    
+    // 4d: drift check.
+    // Check if TSC and CLOCK_MONOTONIC agree on how much time passed over 5 s.
+    constexpr auto kDriftWindow = std::chrono::seconds{5};
 
-    // TODO 4d: (tsc0, ns0) -> sleep 5 s -> (tsc1, ns1);
-    //          ppm = (ticks_to_ns(tsc1 - tsc0) - (ns1 - ns0)) / (ns1 - ns0) * 1e6   (in double!)
+    // Read each pair back-to-back so both describe (nearly) the same instant.
+    const std::uint64_t tsc0 = rdtsc_start();
+    const std::uint64_t ns0  = mono_ns();
+
+    std::this_thread::sleep_for(kDriftWindow);
+
+    const std::uint64_t tsc1 = rdtsc_start();
+    const std::uint64_t ns1  = mono_ns();
+
+    // Elapsed time according to each clock. 
+    // Convert to double *before* subtracting them from each other:
+    // tsc_elapsed - mono_elapsed can be negative, and in unsigned maths it would wrap to ~1.8e19.
+    const double tsc_elapsed_ns  = static_cast<double>(clk.ticks_to_ns(tsc1 - tsc0));
+    const double mono_elapsed_ns = static_cast<double>(ns1 - ns0);
+
+    // ppm = parts per million: (error / true value) * 1'000'000. 1 ppm over 5 s = 5 µs.
+    // anything over 10 ppm is pretty bad, calibrate() went wrong
+    const double ppm = (tsc_elapsed_ns - mono_elapsed_ns) / mono_elapsed_ns * 1e6;
+
+    std::printf("drift over %lld s: mono = %.0f ns, tsc = %.0f ns, diff = %+.3f ppm\n",
+                static_cast<long long>(kDriftWindow.count()), mono_elapsed_ns, tsc_elapsed_ns, ppm);
+
     return 0;
 }

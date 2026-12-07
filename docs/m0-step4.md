@@ -214,6 +214,34 @@ Every lambda has its own unique type, so the compiler makes a separate copy of `
 `f()` into it, so there's no function-call overhead. That's essential when the thing being measured costs 8 ns.
 (This "templates for zero-cost abstraction" idea is what CRTP builds on in M6.)
 
+#### 5.8.1 Walking through one call (added after your 4c question)
+You never write `F` yourself. The compiler works it out from the argument ("template argument deduction"):
+```cpp
+template <class F>
+double average_of(F f, int n) {
+    double sum = 0;
+    for (int i = 0; i < n; ++i) sum += f();
+    return sum / n;
+}
+
+int counter = 0;
+average_of([&] { return ++counter; }, 4);   // (1+2+3+4)/4 = 2.5
+average_of([] { return 7.0; }, 10);         // 7.0, and this is a second, separate copy of average_of
+```
+What happens at the call `average_of([] { return 7.0; }, 10)`:
+1. The lambda expression creates an object of a compiler-invented class (call it `__lambda_1`) whose `operator()` returns `7.0`.
+2. The compiler matches `F f` against that object → `F = __lambda_1`.
+3. It generates (instantiates) `average_of<__lambda_1>`, replacing `F` everywhere, and `f()` becomes a call to `__lambda_1::operator()`, which the compiler can see and inline.
+4. At `-O2` the loop body ends up as just "add 7.0". No call, no pointer.
+
+You can also write `F` explicitly (`average_of<SomeType>(...)`), but with lambdas you can't, since the type has no name you can write.
+
+#### 5.8.2 A template body isn't checked until it's used
+The compiler only fully compiles a template when something **instantiates** it, meaning it's called with real types.
+Until then, mistakes and warnings inside the body (unused parameter, `-Wconversion`, type errors that depend
+on `F`) **stay hidden**. So a template that "builds clean" but is never called proves almost nothing.
+Always add one call right after writing a template, then build.
+
 ### 5.9 `constexpr` and digit separators
 ```cpp
 constexpr int kIters = 10'000'000;   // compile-time constant; ' separates digits for readability (C++14)
@@ -232,6 +260,28 @@ g_sink = acc;   // without this line, -O2 may remove the whole loop
 ```
 `volatile` is **not** for threads (that's `std::atomic`, M2). Its only job here is "don't optimise this away".
 Check: `objdump -d --no-show-raw-insn build/gcc-release/timing_bench | less`, search `/rdtsc`.
+
+#### 5.10.1 Measured on this laptop (2026-12-07)
+Same 100M-iteration arithmetic loop, timed with `rdtsc_start`/`rdtsc_end`, `-O2`, pinned to CPU 4:
+```
+no sink:   26 ticks           ← loop deleted: you timed two rdtsc's back to back
+with sink: 124058740 ticks    ← loop actually ran (~42 ms)
+```
+**The rule ("as-if"):** the compiler may change your program in any way, as long as the *observable behaviour*
+is the same. Observable = I/O (printing, files, syscalls) + reads/writes of `volatile` objects. An `acc` nobody
+reads isn't observable, so computing it is wasted work and gets removed. Writing it to a `volatile` makes it observable.
+
+**In our `ns_per_call` specifically:** `rdtsc()` is inline asm marked volatile, and `mono_ns()` lives in another
+`.cpp`, so the compiler can't remove those calls even without the sink. The sink matters for anything the
+compiler *can* see through, e.g. `ns_per_call(clk, [] { return std::uint64_t{42}; })` or timing your
+ring buffer/pricer code later. Keep it as a habit.
+
+**Why not make `acc` itself `volatile`?** Then *every* `acc += f()` must be a real load and store to memory,
+which adds ~1 ns per iteration and distorts the measurement. A single volatile write at the end costs nothing
+in the loop.
+
+**What volatile is NOT:** not atomic, not a memory barrier, not for sharing between threads. That's
+`std::atomic` (M2). Its real-world use is memory-mapped hardware registers (and benchmark sinks).
 
 ### 5.11 Casts, integer division, signed vs unsigned
 ```cpp
@@ -288,3 +338,6 @@ _Questions you asked, mistakes made, and results with machine settings. Add entr
 | Date | Sub-step | Note |
 |---|---|---|
 | 2026-12-07 | — | Doc created. `timing_bench.cpp` reset to the skeleton (4a and 4b were written then reverted, so you write them). |
+| 2026-12-07 | 4c | `ns_per_call` built clean but was never called → template body never compiled (§5.8.2). Returned ticks/call instead of ns: `clk` unused. Added §5.8.1 on how a call to a template works. |
+| 2026-12-07 | 4c | Review: results printed as "ns" were ticks/call (`(void)clk;` silenced the warning instead of using `clk.ns_per_tick()`). Lesson: a `(void)x` that silences a warning on a *used-to-be-needed* value is a smell, so ask why it was a parameter. Added §5.10.1 sink demo (26 vs 124M ticks). |
+| 2026-12-07 | 4c/4d | 4c fixed (rdtsc 7.2, lfence;rdtsc 10.5, rdtscp;lfence 14.4, clock_gettime 14.6 ns). 4d written by Claude (chrono/sleep_for new to user); drift -0.28 / -0.56 ppm (GCC / Clang), default EPP, turbo on. Note: `sleep_for` is in `std::this_thread`, durations in `std::chrono`. |
