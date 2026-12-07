@@ -213,7 +213,7 @@ int main() {
 ## Step 5 — `scripts/bench_setup.sh`
 
 ### What to do
-- [ ] `bench_setup.sh on`:
+- [x] `bench_setup.sh on`: (Claude wrote the script 2026-12-07; usage: `scripts/bench_setup.sh on [--no-turbo] | off | status`)
   - check AC power (`cat /sys/class/power_supply/*/online` → `1`), warn if on battery
   - set EPP to `performance` on all CPUs
   - optional flag to disable turbo (`/sys/devices/system/cpu/intel_pstate/no_turbo` → `1`)
