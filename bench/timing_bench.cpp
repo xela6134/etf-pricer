@@ -9,10 +9,17 @@ using namespace etf::timing;
 
 namespace {
 
-[[maybe_unused]] void pin_to(int cpu) {   // drop [[maybe_unused]] once main() calls it
+// Pin this thread to a specific CPU using sched_setaffinity.
+void pin_to(int cpu) {
     // TODO 4b: cpu_set_t set; CPU_ZERO(&set); CPU_SET(cpu, &set);
     //          sched_setaffinity(0 /* = this thread */, sizeof(set), &set); check the return value (!= 0 -> perror + exit)
-    (void)cpu;
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    CPU_SET(cpu, &set);
+    if (sched_setaffinity(0, sizeof(set), &set) != 0) {
+        std::perror("sched_setaffinity");
+        std::exit(EXIT_FAILURE);
+    }
 }
 
 [[maybe_unused]] volatile std::uint64_t g_sink;   // writes to a volatile can't be optimised away (drop [[maybe_unused]] once 4c uses it)
@@ -33,17 +40,24 @@ double ns_per_call(const TscClock& clk, F f) {
 
 int main() {
     // TODO 4b: pin_to(4) first, then confirm with rdtsc_end(&cpu) that you're on CPU 4
+    pin_to(4);
+    std::uint32_t cpu;
+    rdtsc_end(&cpu);
 
-    // 4a: calibrate (sleeps ~200 ms) and print the TSC frequency.
-    // Compare with: journalctl -k | grep -i tsc   (expect ~2918.4 MHz).
-    // Note this is the *TSC* rate (fixed), not the current core clock (turbo varies).
+    if (cpu != 4) {
+        std::fprintf(stderr, "Failed to pin to CPU 4, is running on CPU %d\n", cpu);
+        std::exit(EXIT_FAILURE);
+    }
+
+    std::printf("Pinned to CPU %d\n", cpu);
+
+    // TODO 4a: calibrate a TscClock and print clk.ghz()   (expect ~2.9184, see docs/m0-step4.md)
     const auto clk = TscClock::calibrate();
     std::printf("TSC: %.4f GHz (%.6f ns/tick)\n", clk.ghz(), clk.ns_per_tick());
 
     // TODO 4c: print a row per clock:
     //   ns_per_call(clk, [] { return rdtsc(); })
     //   ... rdtsc_start(), rdtsc_end(), mono_ns()
-    (void)ns_per_call(clk, [] { return rdtsc(); });
 
     // TODO 4d: (tsc0, ns0) -> sleep 5 s -> (tsc1, ns1);
     //          ppm = (ticks_to_ns(tsc1 - tsc0) - (ns1 - ns0)) / (ns1 - ns0) * 1e6   (in double!)

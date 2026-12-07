@@ -21,7 +21,7 @@ inline std::uint64_t rdtsc_start() noexcept {
 
 // End of a measured region
 // rdtscp waits for earlier instructions; the trailing
-// lfence stops later instructions starting before the read.
+// lfence stops later instructions from starting before the read.
 // *cpu receives IA32_TSC_AUX (Linux: cpu | node << 12) -> detect migration 
 // (2nd return value through pointer)
 inline std::uint64_t rdtsc_end(std::uint32_t* cpu = nullptr) noexcept {

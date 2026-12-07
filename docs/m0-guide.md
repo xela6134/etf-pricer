@@ -115,6 +115,8 @@ private:
 
 ## Step 4 — Benchmark (`bench/timing_bench.cpp`)
 
+> Learning doc with file roles, plan and syntax primer: **`docs/m0-step4.md`**
+
 ### What to do
 - [ ] Pin the process to **CPU 4** (`sched_setaffinity`, or run with `taskset -c 4`)
 - [ ] Calibrate and print the TSC frequency in GHz
@@ -125,7 +127,7 @@ private:
 ### Getting started (skeleton: fill in the TODOs)
 Build it in this order, and compile and run after each part:
 
-- [x] **4a. Calibrate and print.** Smallest useful program. Check the GHz against `journalctl -k | grep -i tsc` (2918.4 MHz).
+- [ ] **4a. Calibrate and print.** Smallest useful program. Check the GHz against `journalctl -k | grep -i tsc` (2918.4 MHz).
 - [ ] **4b. Pin to CPU 4.** Confirm with `rdtsc_end(&cpu)` that you're really on CPU 4.
 - [ ] **4c. Overhead of one clock** (`rdtsc`), then generalise to all four.
 - [ ] **4d. Drift check.**

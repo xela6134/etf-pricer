@@ -132,3 +132,6 @@ print_distance(10.0);           // NOT OK
         ```
     - Private helpers (e.g. with separate unnamed namespace, unallowed in header file)
 
+## Step 4
+
+- `[[maybe_unused]]`: Ignores flags like `-Wall -Wextra -Werror` from compiler error-ing because of unused variables

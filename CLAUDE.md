@@ -171,7 +171,7 @@ Status legend: ⬜ not started · 🟡 in progress · ✅ done
 
 | # | Status | Notes |
 |---|---|---|
-| M0 | 🟡 | Env decided: native Ubuntu laptop. Guide: `docs/m0-guide.md`. Step 1 (CMake) done by user 2026-12-05. Step 3 (timing.hpp/cpp) written by Claude (user stuck), explained in `docs/m0-step3-explained.md`. Step 4a (calibrate + print) written by Claude 2026-12-07. Next: user does 4b (pinning), 4c, 4d, step 2 (perf), step 5 (script) |
+| M0 | 🟡 | Env decided: native Ubuntu laptop. Guide: `docs/m0-guide.md`. Step 1 (CMake) done by user 2026-12-05. Step 3 (timing.hpp/cpp) written by Claude (user stuck), explained in `docs/m0-step3-explained.md`. Step 4: learning doc `docs/m0-step4.md` (2026-12-07); bench is skeleton only. Next: user does 4a–4d, step 2 (perf), step 5 (script) |
 | M1 | ⬜ | |
 | M2 | ⬜ | |
 | M3 | ⬜ | |
