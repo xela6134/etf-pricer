@@ -132,6 +132,14 @@ print_distance(10.0);           // NOT OK
         ```
     - Private helpers (e.g. with separate unnamed namespace, unallowed in header file)
 
+
+### Drift check discovery
+
+- Drift check showed −0.2 ppm. Two causes:
+    1. **First read after `sleep_for` is slow** (0.5–9 µs, cold core after deep idle) → fixed with `sample_pair()` at both ends. Also why HFTs busy-poll instead of sleeping
+    2. **NTP changes the speed of `CLOCK_MONOTONIC`**: it's computed from the TSC × a rate (`mult`) that NTP keeps adjusting. The TSC is never adjusted, so it's steady. vs `CLOCK_MONOTONIC_RAW` (not adjusted): 0.003 ppm
+- Irrelevant for latency
+
 ## Step 4
 
 - `[[maybe_unused]]`: Ignores flags like `-Wall -Wextra -Werror` from compiler error-ing because of unused variables
@@ -142,3 +150,19 @@ print_distance(10.0);           // NOT OK
     - Use `fprintf stderr` when we need more context about the code
 - `volatile`: Every read and write of this variable must actually happen
     - `-O2` or `-O3` compiler may rewrite program however it likes as long as observable behaviour is the same
+
+## M0 Quiz
+
+- **P-core**: High performance physical core on a hybrid CPU (unlike E-core, efficiency core)
+- **SMT (Simultaneous Multithreading)**: Hardware feature that splits one physical CPU core into two logical CPUs
+    - **Why it exists**: Modern P-core can execute 6~8 micro-operations per cycle, but sometimes a thread stalls waiting on a cache miss or branch prediction, not utilising the CPU enough
+    - HFTs often disable its sibling core or turn off SMT
+- CPU 4 and CPU 5 are:
+    - inside a single P-core
+    - L1, L2 cache, TLB are shared
+    - registers are separate
+- **Lambda vs Function Pointer**
+    - Lambda: Each lambda has its own type, so each compiler knows exactly what it is and pastes its body in the loop
+    - Function Pointer: Only has function address, so it needs additional address hopping, adding extra latency
+- TSan (Thread Sanitizer) and ASan (Address Sanitizer) needs to be on separate binaries, they overlap
+

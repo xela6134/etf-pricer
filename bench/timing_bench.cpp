@@ -78,20 +78,24 @@ int main() {
     // Check if TSC and CLOCK_MONOTONIC agree on how much time passed over 5 s.
     constexpr auto kDriftWindow = std::chrono::seconds{5};
 
-    // Read each pair back-to-back so both describe (nearly) the same instant.
-    const std::uint64_t tsc0 = rdtsc_start();
-    const std::uint64_t ns0  = mono_ns();
+    // Read each pair the same way calibrate() does (best of 16, bracket midpoint),
+    // so both ends have the same tiny error and it cancels.
+    const TscMonoPair p0 = sample_pair();
 
+    // Sleeping here goes into a deep idle state
+    // The first clock_gettime is a bit delayed because caches are cold
+    // (reason why HFTs use busy poll and not sleeping)
     std::this_thread::sleep_for(kDriftWindow);
 
-    const std::uint64_t tsc1 = rdtsc_start();
-    const std::uint64_t ns1  = mono_ns();
+    // A single read here would be ~1 µs late (first read after wake-up),
+    // which showed up as a fake -0.2 ppm drift. sample_pair() discards the slow read.
+    const TscMonoPair p1 = sample_pair();
 
     // Elapsed time according to each clock. 
     // Convert to double *before* subtracting them from each other:
     // tsc_elapsed - mono_elapsed can be negative, and in unsigned maths it would wrap to ~1.8e19.
-    const double tsc_elapsed_ns  = static_cast<double>(clk.ticks_to_ns(tsc1 - tsc0));
-    const double mono_elapsed_ns = static_cast<double>(ns1 - ns0);
+    const double tsc_elapsed_ns  = static_cast<double>(clk.ticks_to_ns(p1.tsc - p0.tsc));
+    const double mono_elapsed_ns = static_cast<double>(p1.ns - p0.ns);
 
     // ppm = parts per million: (error / true value) * 1'000'000. 1 ppm over 5 s = 5 µs.
     // anything over 10 ppm is pretty bad, calibrate() went wrong

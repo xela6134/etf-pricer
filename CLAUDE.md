@@ -171,7 +171,7 @@ Status legend: ⬜ not started · 🟡 in progress · ✅ done
 
 | # | Status | Notes |
 |---|---|---|
-| M0 | 🟡 | Env decided: native Ubuntu laptop. Guide: `docs/m0-guide.md`. Step 1 (CMake) done by user 2026-12-05. Step 3 (timing.hpp/cpp) written by Claude (user stuck), explained in `docs/m0-step3-explained.md`. Step 4 (learning doc `docs/m0-step4.md`): 4a–4c by user, 4d by Claude 2026-12-07. Step 2 (perf, paranoid=1 persisted) verified 2026-12-07. Step 5 `scripts/bench_setup.sh` written by Claude 2026-12-07 (shell scripting out of scope for user). on / off / no-turbo runs done. Quiz: `docs/m0-quiz.md`, awaiting answers |
+| M0 | 🟡 | Env decided: native Ubuntu laptop. Guide: `docs/m0-guide.md`. Step 1 (CMake) done by user 2026-12-05. Step 3 (timing.hpp/cpp) written by Claude (user stuck), explained in `docs/m0-step3-explained.md`. Step 4 (learning doc `docs/m0-step4.md`): 4a–4c by user, 4d by Claude 2026-12-07. Step 2 (perf, paranoid=1 persisted) verified 2026-12-07. Step 5 `scripts/bench_setup.sh` written by Claude 2026-12-07 (shell scripting out of scope for user). on / off / no-turbo runs done. Quiz: `docs/m0/m0-quiz.md`, awaiting answers. 2026-12-07: drift-check bias traced (slow first read after sleep + NTP adjusting MONOTONIC's rate); `sample_pair()` made public; see `docs/m0/m0-quiz-explained.md` §3 |
 | M1 | ⬜ | |
 | M2 | ⬜ | |
 | M3 | ⬜ | |

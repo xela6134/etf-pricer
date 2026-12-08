@@ -37,6 +37,16 @@ inline std::uint64_t rdtsc_end(std::uint32_t* cpu = nullptr) noexcept {
 
 std::uint64_t mono_ns() noexcept;  // CLOCK_MONOTONIC in ns (vDSO, no syscall)
 
+// A TSC reading and a CLOCK_MONOTONIC reading taken at (nearly) the same instant.
+struct TscMonoPair {
+    std::uint64_t tsc;
+    std::uint64_t ns;
+};
+
+// Best of 16 bracketed reads (tightest bracket wins, TSC = bracket midpoint).
+// Robust against a slow first read (cold caches after sleep) or an interrupt.
+TscMonoPair sample_pair() noexcept;
+
 class TscClock {
 public:
     // Read TSC and CLOCK_MONOTONIC at two instants, sleep for a while, 

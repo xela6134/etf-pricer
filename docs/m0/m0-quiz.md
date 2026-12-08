@@ -145,9 +145,15 @@ binary. (UBSan can go together with ASan, which is what our `asan` option does.)
 deployed to a fleet. If any target machine lacks an instruction (e.g. AVX-512 on some, not others), the program
 crashes with SIGILL. Prod picks a fixed `-march` matching the oldest machines in the fleet.
 
-(d) Calibration error, not real drift: each `(tsc, ns)` sample is uncertain by ~tens of ns, over a 200 ms window
-→ ~0.5 ppm. Irrelevant for latency (5 µs × 0.5 ppm = 2.5 ps). It matters if you convert raw TSC readings to
-wall-clock time hours later: 0.5 ppm × 6 h ≈ 11 ms. Fix: a longer calibration window or periodic recalibration.
+(d) *(Corrected 2026-12-07 after measuring; see `m0-quiz-explained.md` §3.)* It isn't real drift, and it isn't
+`calibrate()` either: `calibrate()` is accurate to ~0.02 ppm. The error is in the **drift check's end reading**.
+`tsc1 = rdtsc_start(); ns1 = mono_ns();` runs right after a 5 s sleep. The core has been in a deep idle state with
+cold caches, so that first `clock_gettime` takes 0.5–9 µs instead of ~40 ns. `ns1` is read late, the mono interval
+looks ~1–2.5 µs too long, and 1 µs / 5 s = 0.2 ppm. The start pair runs while the core is hot, so the error
+doesn't cancel. Fix: read the end pair the way `calibrate()` does (best of N, take the midpoint). After that fix, ~+0.1 ppm
+remains, and that part is real: NTP is adjusting the speed of `CLOCK_MONOTONIC` (vs `CLOCK_MONOTONIC_RAW` the drift is 0.003 ppm). Doesn't matter
+for latency (5 µs × 0.5 ppm = 2.5 ps); a real calibration error this size would matter when converting TSC to
+wall-clock hours later (0.5 ppm × 6 h ≈ 11 ms).
 </details>
 
 ---
