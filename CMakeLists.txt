@@ -71,6 +71,7 @@ include(GoogleTest)
 add_executable(etf_tests
     tests/smoke_test.cpp
     tests/protocol_test.cpp
+    tests/price_test.cpp
 )
 target_link_libraries(etf_tests PRIVATE
     etf_core

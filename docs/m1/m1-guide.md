@@ -124,6 +124,18 @@ Prices are `int64_t` scaled by 1e-6. No floating point on the wire: `0.1` isn't 
 so float prices make equality checks and tick rounding unreliable. Doubles appear only in the pricer's maths (M6),
 never in the protocol.
 
+### Concept: tick size
+The **tick size** is the smallest step a price may move by: every bid, ask and trade must be a whole multiple of it,
+and the exchange rejects anything in between (with a $0.01 tick you can bid $45.12 or $45.13, not $45.125).
+The ASX tick depends on the price band (< $0.10 → $0.001; $0.10 to < $2.00 → $0.005; ≥ $2.00 → $0.01), so the
+step stays roughly proportional to the price. A flat 1¢ would be a 10% jump on a 10¢ stock. To calculate it in
+fixed point, read `kPriceScale` (1'000'000) as **$1.00** and write every threshold and tick as an integer fraction
+of it: $0.10 = `kPriceScale / 10`, $2.00 = `kPriceScale * 2`, $0.01 = `kPriceScale / 100`,
+$0.005 = `kPriceScale / 200`, $0.001 = `kPriceScale / 1000`. `asx_tick_size(px)` is then two integer comparisons.
+No doubles: `0.10 * kPriceScale` is float maths, and `-Wconversion` rejects it. Ticks matter later: the simulator
+(M4) rounds generated prices onto the tick grid, and the pricer (M6) rounds a continuous fair value down (bid) and
+up (ask) to valid ticks before quoting.
+
 ### What to do
 - [ ] `constexpr std::int64_t to_fixed(double px)` (round to nearest, `std::llround` isn't `constexpr` in C++17:
       do it by hand) and `constexpr double to_double(std::int64_t)`. For tests and printing only.
