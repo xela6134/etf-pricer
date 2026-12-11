@@ -61,3 +61,22 @@ target_link_libraries(etf_core PRIVATE etf_warnings) # warnings for etf_core's .
 # Executable (per-target)
 add_executable(timing_bench bench/timing_bench.cpp)
 target_link_libraries(timing_bench PRIVATE etf_core etf_warnings)
+
+# M1: Enable testing (GoogleTest)
+
+enable_testing()
+find_package(GTest REQUIRED)
+include(GoogleTest)
+
+add_executable(etf_tests
+    tests/smoke_test.cpp
+    tests/protocol_test.cpp
+)
+target_link_libraries(etf_tests PRIVATE
+    etf_core
+    etf_warnings
+    GTest::gtest_main
+)
+
+gtest_discover_tests(etf_tests)
+
